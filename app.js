@@ -96,7 +96,7 @@ document.getElementById('projects').innerHTML = PROJECTS.map(p => `
 <section id="${p.id}"><div class="wrap proj${p.flip ? ' flip' : ''}">
   <div class="media">
     ${p.models ? `${p.models.length > 1 ? `<div class="tabs">${p.models.map((m, i) => `<button data-m="${m}" aria-pressed="${!i}">${MODELS[m].label}</button>`).join('')}</div>` : ''}
-    <div class="stage" data-models="${p.models[0]}" data-poster="${img(p.imgs[0])}"></div>` : `<div class="nomodel"><img src="${img(p.imgs[0])}" alt=""></div>`}
+    <div class="stage" data-models="${p.models[0]}"></div>` : `<div class="nomodel"><img src="${img(p.imgs[0])}" alt=""></div>`}
     <div class="gal">${p.imgs.map(n => `<img src="${img(n)}" alt="" loading="lazy">`).join('')}</div>
   </div>
   <div>
@@ -155,7 +155,6 @@ class Viewer {
     el.querySelector('.tools').addEventListener('click', e => this.act(e.target.dataset.a, e.target));
     el.querySelector('.xp input').addEventListener('input', e => { this.explode = +e.target.value; this.applyExplode(); this.kick(); });
     this.key = el.dataset.models;
-    if (el.dataset.poster) { el.style.background = `#fff url(${el.dataset.poster}) center / contain no-repeat`; }
   }
   start() {
     if (!FAST_GPU && !force3D) {
@@ -225,7 +224,6 @@ class Viewer {
     if (!this.renderer) return;
     cancelAnimationFrame(this.raf); this.raf = 0; this.ro.disconnect(); this.ctl.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
-    if (this.el.dataset.poster) this.el.style.background = `#fff url(${this.el.dataset.poster}) center / contain no-repeat`;
     this.renderer = null; if (this.model) this.scene.remove(this.model); this.model = null; this.parts = null; this.scene = null;
   }
 }
