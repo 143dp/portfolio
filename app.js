@@ -96,7 +96,7 @@ document.getElementById('projects').innerHTML = PROJECTS.map(p => `
 <section id="${p.id}"><div class="wrap proj${p.flip ? ' flip' : ''}">
   <div class="media">
     ${p.models ? `${p.models.length > 1 ? `<div class="tabs">${p.models.map((m, i) => `<button data-m="${m}" aria-pressed="${!i}">${MODELS[m].label}</button>`).join('')}</div>` : ''}
-    <div class="stage" data-models="${p.models[0]}"></div>` : `<div class="nomodel"><img src="${img(p.imgs[0])}" alt=""></div>`}
+    <div class="stage" data-models="${p.models[0]}" data-poster="${img(p.imgs[0])}"></div>` : `<div class="nomodel"><img src="${img(p.imgs[0])}" alt=""></div>`}
     <div class="gal">${p.imgs.map(n => `<img src="${img(n)}" alt="" loading="lazy">`).join('')}</div>
   </div>
   <div>
@@ -130,6 +130,20 @@ function fetchModel(key, onProgress) {
   return cache[key];
 }
 
+// Machines without graphics acceleration render WebGL on the CPU and freeze; show photos there unless asked.
+const FAST_GPU = (() => {
+  try {
+    const c = document.createElement('canvas'), o = { failIfMajorPerformanceCaveat: true };
+    const gl = c.getContext('webgl2', o) || c.getContext('webgl', o);
+    if (!gl) return false;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return !/swiftshader|llvmpipe|software|basic render/i.test(r);
+  } catch { return false; }
+})();
+let force3D = false;
+
 class Viewer {
   constructor(el) {
     this.el = el; this.auto = el.dataset.auto === '1' && !reduced; this.explode = 0;
@@ -141,8 +155,15 @@ class Viewer {
     el.querySelector('.tools').addEventListener('click', e => this.act(e.target.dataset.a, e.target));
     el.querySelector('.xp input').addEventListener('input', e => { this.explode = +e.target.value; this.applyExplode(); this.kick(); });
     this.key = el.dataset.models;
+    if (el.dataset.poster) { el.style.background = `#fff url(${el.dataset.poster}) center / contain no-repeat`; }
   }
   start() {
+    if (!FAST_GPU && !force3D) {
+      const l = this.el.querySelector('.load'); l.style.display = 'grid'; l.style.pointerEvents = 'auto';
+      l.innerHTML = '<div style="background:rgba(17,19,22,.88);padding:14px 16px;border-radius:10px;text-align:center;max-width:300px;color:#eef0f2">Your browser has graphics acceleration turned off, so 3D is paused to keep the page smooth.<br><button class="btn pri" style="margin-top:10px">Load 3D anyway</button></div>';
+      l.querySelector('button').onclick = () => { force3D = true; l.innerHTML = 'Loading 3D model<i><b></b></i>'; l.style.pointerEvents = 'none'; this.bar = l.querySelector('b'); this.start(); };
+      return;
+    }
     if (this.renderer) return;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     r.setPixelRatio(Math.min(devicePixelRatio, 1.5)); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
@@ -162,9 +183,10 @@ class Viewer {
   async load(key) {
     this.key = key; this.el.querySelector('.load').style.display = 'grid'; this.bar.style.width = '0';
     let model;
-    try { model = await fetchModel(key, e => { if (e.total) this.bar.style.width = (100 * e.loaded / e.total) + '%'; }); }
+    try { model = await fetchModel(key, e => { if (e.total) this.bar.style.width = Math.min(100, 100 * e.loaded / e.total) + '%'; }); }
     catch (err) { this.el.querySelector('.load').textContent = 'Could not load this model.'; return; }
     if (!this.renderer || this.key !== key) return;
+    this.el.style.background = '';
     if (this.model) this.scene.remove(this.model);
     this.model = model.clone();
     if (MODELS[key].up === 'y') this.model.rotation.x = Math.PI / 2;
@@ -203,6 +225,7 @@ class Viewer {
     if (!this.renderer) return;
     cancelAnimationFrame(this.raf); this.raf = 0; this.ro.disconnect(); this.ctl.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    if (this.el.dataset.poster) this.el.style.background = `#fff url(${this.el.dataset.poster}) center / contain no-repeat`;
     this.renderer = null; if (this.model) this.scene.remove(this.model); this.model = null; this.parts = null; this.scene = null;
   }
 }
